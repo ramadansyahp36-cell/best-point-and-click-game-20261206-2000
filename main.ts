@@ -5,7 +5,7 @@
 // summary the judge reads. It runs twice and both runs write the same bytes.
 //
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync, readdirSync, lstatSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync, readdirSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError } from './vendor/makefun-game.ts';
@@ -27,6 +27,24 @@ if (existsSync(join(here, 'screenshots'))) {
   cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 }
 
+// Files copied from /bot keep their read-only modes (0444 files, 0555
+// directories), which would stop a second run from clearing them and would
+// hide them from the grader's other reader. Normalise the whole tree:
+// directories 0755, files 0644.
+chmodTree(out);
+
+function chmodTree(dir) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      chmodTree(p);
+      chmodSync(p, 0o755);
+    } else if (e.isFile()) {
+      chmodSync(p, 0o644);
+    }
+  }
+}
+
 // The scorer's own caps: game/ at most 993 entries and 48 MiB, index.html at
 // most 1 MiB, at most 4 screenshots of 256 KiB each, dossier at most 160 KiB
 // of source text. Anything over them is refused here, before the grader.
@@ -40,6 +58,7 @@ const caps = {
 
 try {
   writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
+  chmodSync(join(out, 'dossier.json'), 0o644);
 } catch (err) {
   if (err instanceof DossierError) {
     console.error('main.ts: no dossier.json written:');
