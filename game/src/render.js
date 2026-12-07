@@ -2,7 +2,7 @@
 // whole scene procedurally on a 2D canvas: dusk sky, sea, cliff, cottage,
 // fireplace, chest, Bram, telescope, lighthouse, Wren, the inventory strip,
 // dialogue and the win banner. No image files are used anywhere.
-import { CANVAS_W, CANVAS_H, INVENTORY_Y, INVENTORY_H, PALETTE, HOTSPOTS } from './config.js';
+import { CANVAS_W, CANVAS_H, INVENTORY_Y, INVENTORY_H, PALETTE, HOTSPOTS, DIALOGUE_BOX } from './config.js';
 import { HOTSPOT_INFO, ITEMS } from './world.js';
 
 // Decorative points fixed at load from the seeded random generator, so the
@@ -222,13 +222,13 @@ function paintCottage(ctx, time, lampLit) {
   ctx.beginPath();
   ctx.moveTo(392, 463); ctx.lineTo(392, 509); ctx.moveTo(369, 486); ctx.lineTo(415, 486);
   ctx.stroke();
-  // Door, slightly ajar with firelight spilling out.
+  // Door, slightly ajar with firelight spilling out, ending above the mat.
   ctx.fillStyle = PALETTE.woodDark;
-  ctx.fillRect(148, 448, 84, 218);
+  ctx.fillRect(148, 448, 84, 172);
   ctx.fillStyle = PALETTE.doorGlow;
-  ctx.fillRect(156, 456, 68, 210);
+  ctx.fillRect(156, 456, 68, 164);
   ctx.fillStyle = '#3a2415';
-  ctx.fillRect(156, 456, 26, 210);
+  ctx.fillRect(156, 456, 26, 164);
   ctx.fillStyle = PALETTE.brass;
   ctx.beginPath();
   ctx.arc(214, 566, 5, 0, Math.PI * 2);
@@ -396,21 +396,21 @@ function paintTelescope(ctx) {
   ctx.beginPath();
   ctx.moveTo(x + 32, y + 150); ctx.lineTo(x + 86, y + 150);
   ctx.stroke();
-  // Brass tube, tilted up toward the sea.
+  // Brass tube, tilted up toward the sea, pivoting on the tripod's head.
   ctx.save();
-  ctx.translate(x + 59, y + 52);
+  ctx.translate(x + 59, y + 58);
   ctx.rotate(-0.5);
   ctx.fillStyle = PALETTE.brass;
-  ctx.fillRect(-14, -72, 110, 22);
+  ctx.fillRect(-58, -11, 116, 22);
   ctx.fillStyle = PALETTE.brassDark;
-  ctx.fillRect(88, -76, 14, 30);
+  ctx.fillRect(46, -15, 14, 30);
   ctx.fillStyle = '#1d2c40';
   ctx.beginPath();
-  ctx.arc(100, -61, 12, 0, Math.PI * 2);
+  ctx.arc(58, 0, 12, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#9fc4d8';
   ctx.beginPath();
-  ctx.arc(100, -61, 8, 0, Math.PI * 2);
+  ctx.arc(58, 0, 8, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -496,7 +496,7 @@ function paintWren(ctx, wren, time) {
   const step = walking ? Math.sin(phase * 10) * 6 : 0;
   ctx.save();
   ctx.translate(x, y + bob * 0.2);
-  ctx.scale(facing, 1);
+  ctx.scale(facing * 1.15, 1.15);
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath();
@@ -615,24 +615,24 @@ function paintInventory(ctx, state, hoverSlot) {
   const gap = 10;
   for (let i = 0; i < 2; i++) {
     const sx = 24 + i * (slotW + gap);
-    const sy = INVENTORY_Y + 28;
+    const sy = INVENTORY_Y + 24;
     const itemId = state.inventory[i] || null;
     const selected = state.selectedItem && itemId === state.selectedItem;
     ctx.fillStyle = selected ? '#3a2f14' : '#221c30';
-    roundRect(ctx, sx, sy, slotW, 44, 8);
+    roundRect(ctx, sx, sy, slotW, 40, 8);
     ctx.fill();
     ctx.strokeStyle = selected ? PALETTE.brass : '#5a4f6e';
     ctx.lineWidth = selected ? 2.5 : 1.5;
     ctx.stroke();
     if (itemId) {
-      drawItemIcon(ctx, itemId, sx + 14, sy + 8, 36);
+      drawItemIcon(ctx, itemId, sx + 17, sy + 5, 30);
       ctx.fillStyle = PALETTE.textDim;
       ctx.font = '12px Georgia, serif';
-      ctx.fillText(ITEMS[itemId].name, sx, sy + 58);
+      ctx.fillText(ITEMS[itemId].name, sx, sy + 52);
     } else {
       ctx.fillStyle = '#6a5f80';
       ctx.font = '12px Georgia, serif';
-      ctx.fillText('— empty —', sx, sy + 58);
+      ctx.fillText('— empty —', sx, sy + 52);
     }
     if (hoverSlot === i && itemId) {
       ctx.fillStyle = PALETTE.text;
@@ -689,11 +689,10 @@ function paintDialogue(ctx, state) {
   if (!state.dialogue) return;
   // The dialogue sits under the top bar, so the characters and hotspots
   // below it stay visible while Bram talks.
-  const w = 720;
-  const x = (CANVAS_W - w) / 2;
-  const y = 72;
+  const { x, y, w } = DIALOGUE_BOX;
+  const h = DIALOGUE_BOX.h;
   ctx.fillStyle = PALETTE.panel;
-  roundRect(ctx, x, y, w, 104, 12);
+  roundRect(ctx, x, y, w, h, 12);
   ctx.fill();
   ctx.strokeStyle = PALETTE.panelEdge;
   ctx.lineWidth = 2;
@@ -730,10 +729,12 @@ function wrapText(ctx, text, x, y, maxW, lineH) {
 
 function paintNarration(ctx, state) {
   if (!state.narration) return;
+  // The narration sits in the clean lane just above the inventory strip,
+  // never over a character or a hotspot.
   ctx.font = 'italic 16px Georgia, serif';
   const w = ctx.measureText(state.narration).width + 28;
   const x = (CANVAS_W - w) / 2;
-  const y = 560;
+  const y = 678;
   ctx.fillStyle = 'rgba(16, 14, 26, 0.7)';
   roundRect(ctx, x, y, w, 28, 14);
   ctx.fill();
@@ -839,10 +840,10 @@ export function render(ctx, view) {
   paintWren(ctx, wren, time);
   paintHotspotMarkers(ctx, state, input.hoverHotspot, showLabels, time);
   if (state.dialogue) paintDialogue(ctx, state);
-  else paintNarration(ctx, state);
+  else if (!state.won) paintNarration(ctx, state);
   paintInventory(ctx, state, input.hoverSlot);
   paintTopBar(ctx, state, view.muted, input.hoverMute);
-  paintTooltip(ctx, input);
+  if (!state.won) paintTooltip(ctx, input);
   if (state.won) paintWinBanner(ctx, time);
   // A soft vignette to hold the painting together.
   const v = ctx.createRadialGradient(640, 380, 320, 640, 400, 820);

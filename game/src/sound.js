@@ -8,7 +8,10 @@ export function createSound() {
   let fireTimer = null;
 
   function ensure() {
-    if (ctx) return ctx;
+    if (ctx) {
+      if (ctx.state === 'suspended') void ctx.resume();
+      return ctx;
+    }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return null;
     ctx = new AudioCtx();

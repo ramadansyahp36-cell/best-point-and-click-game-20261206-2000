@@ -92,15 +92,14 @@ export function createInput(canvas, onEvent) {
     input.keys.delete(event.key.toLowerCase());
   });
 
-  // The hotspot nearest to Wren, for the E key.
+  // The hotspot nearest to Wren, for the E key. Distance is measured to the
+  // spot Wren stands on to use it, so the tall lighthouse counts too.
   input.nearestHotspot = function (wx, wy) {
     let best = null;
     let bestD = Infinity;
     for (const id of Object.keys(HOTSPOTS)) {
-      const r = HOTSPOTS[id];
-      const cx = r.x + r.w / 2;
-      const cy = r.y + r.h / 2;
-      const d = Math.hypot(cx - wx, cy - wy);
+      const s = HOTSPOTS[id].stand;
+      const d = Math.hypot(s.x - wx, s.y - wy);
       if (d < bestD) { bestD = d; best = id; }
     }
     return bestD < 420 ? best : null;

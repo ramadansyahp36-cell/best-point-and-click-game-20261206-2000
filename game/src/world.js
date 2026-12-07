@@ -29,17 +29,14 @@ export const HOTSPOT_INFO = {
   door:      { name: 'Cottage Door',       verb: 'Knock',            key: 'door' },
 };
 
-export function hotspotRect(id) {
-  return HOTSPOTS[id];
-}
-
 // Bram remembers what Wren has done: one line per story stage, in order.
+// (The speaker's name is drawn separately, so the lines carry no prefix.)
 export const BRAM_LINES = [
-  "Bram: The lamp's dry, Wren. Oil's in the sea chest — and the key's under the doormat, mind the damp.",
-  'Bram: Aye, that\'s the key. The chest by the door, now — mind the rust on the hinges.',
-  "Bram: Oil flask, good. Pour it into the lantern, then strike the light. The ship won't wait.",
-  "Bram: She's fuelled. Strike her now — the ship's already in the fog, I can feel it.",
-  "Bram: There she burns! The ship'll see us now. Fine work, keeper. Your master would be proud.",
+  "The lamp's dry, Wren. Oil's in the sea chest — and the key's under the doormat, mind the damp.",
+  "Aye, that's the key. The chest by the door, now — mind the rust on the hinges.",
+  "Oil flask, good. Pour it into the lantern, then strike the light. The ship won't wait.",
+  "She's fuelled. Strike her now — the ship's already in the fog, I can feel it.",
+  "There she burns! The ship'll see us now. Fine work, keeper. Your master would be proud.",
 ];
 
 // One-line narration the game shows when Wren examines or uses something.
@@ -55,7 +52,9 @@ export const NARRATION = {
   doormatEmpty: 'Nothing under the mat now but damp straw.',
   keyFound: 'Under the mat: a brass key, green at the edges. The sea chest, then.',
   needKeyFirst: 'The chest is locked. Bram said something about a key under the doormat…',
+  selectKeyFirst: 'The chest is locked. The Brass Key is in your pack — select it, then click the chest.',
   needOilFirst: 'The lantern needs oil first. The sea chest, perhaps?',
+  selectOilFirst: 'The lantern needs oil. The Oil Flask is in your pack — select it, then click the lantern.',
   alreadyLit: 'The lamp burns bright. The ship is safe.',
   useKeyOnChest: 'The brass key turns with a rusty click. The chest is open.',
   useOilOnLantern: 'You pour the oil into the lantern. The wick darkens, ready to burn.',

@@ -40,7 +40,6 @@ export const PALETTE = {
   lighthouse: '#e8dcc8',
   lighthouseBand: '#8c2f2b',
   lanternGlass: '#ffe9a8',
-  beam: 'rgba(255, 225, 140, 0.20)',
   text: '#f2e8d5',
   textDim: '#c9bda6',
   panel: 'rgba(16, 14, 26, 0.88)',
@@ -58,6 +57,10 @@ export const HOTSPOTS = {
   doormat:   { x: 158,  y: 622, w: 82,  h: 26,  stand: { x: 199,  y: 668 } },
   door:      { x: 152,  y: 430, w: 76,  h: 190, stand: { x: 190,  y: 668 } },
 };
+
+// The dialogue box's rectangle, shared by the painter and the input handler
+// (a click inside it only dismisses the dialogue, never walks Wren).
+export const DIALOGUE_BOX = { x: 280, y: 72, w: 720, h: 104 };
 
 // Wren's starting spot, mid-scene on the path.
 export const WREN_START = { x: 700, y: 648 };

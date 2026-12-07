@@ -2,12 +2,13 @@
 // Wren's click-to-walk movement, the story puzzle chain, dialogue and the win
 // state. Rendering lives in render.js, input in input.js, story data in
 // world.js; this file wires them together.
-import { CANVAS_W, CANVAS_H, WALK_TOP, WALK_BOTTOM, WALK_SPEED, WREN_START, HOTSPOTS } from './config.js';
+import { CANVAS_W, CANVAS_H, WALK_TOP, WALK_BOTTOM, WALK_SPEED, WREN_START, HOTSPOTS, DIALOGUE_BOX } from './config.js';
 import { mulberry32, seedFromUrl } from './random.js';
-import { freshState, bramLine, NARRATION, HOTSPOT_INFO } from './world.js';
+import { freshState, bramLine, NARRATION } from './world.js';
 import { createInput } from './input.js';
 import { render, buildDecor } from './render.js';
 import { createSound } from './sound.js';
+import { SHOTS } from './shots.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -43,6 +44,12 @@ function fitCanvas() {
   canvas.width = CANVAS_W * dpr;
   canvas.height = CANVAS_H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Keep the 16:10 scene undistorted: letterbox it inside the window.
+  const scale = Math.min(window.innerWidth / CANVAS_W, window.innerHeight / CANVAS_H);
+  canvas.style.width = `${CANVAS_W * scale}px`;
+  canvas.style.height = `${CANVAS_H * scale}px`;
+  canvas.style.left = `${(window.innerWidth - CANVAS_W * scale) / 2}px`;
+  canvas.style.top = `${(window.innerHeight - CANVAS_H * scale) / 2}px`;
 }
 fitCanvas();
 window.addEventListener('resize', fitCanvas);
@@ -51,11 +58,13 @@ window.addEventListener('resize', fitCanvas);
 
 function say(speaker, text) {
   state.dialogue = { speaker, text };
+  document.getElementById('status').textContent = `${speaker}: ${text}`;
 }
 
 function narrate(text) {
   state.narration = text;
   state.dialogue = null;
+  document.getElementById('status').textContent = text;
 }
 
 function giveItem(id) {
@@ -68,9 +77,17 @@ function advanceStage(to) {
   if (to > state.stage) state.stage = to;
 }
 
+// Using a hotspot. The two puzzle steps need the right object selected in
+// the inventory first — clicking the chest or the lantern empty-handed only
+// tells Wren what is missing. Any other selected item on a hotspot that
+// cannot use it says so.
 function useHotspot(id) {
   const selected = state.selectedItem;
   state.selectedItem = null;
+  if (selected && id !== 'chest' && id !== 'lantern') {
+    narrate(NARRATION.wrongItem);
+    return;
+  }
   switch (id) {
     case 'bram': {
       say('Bram', bramLine(state));
@@ -93,12 +110,16 @@ function useHotspot(id) {
         narrate('The chest stands open, empty but for straw and salt.');
         return;
       }
-      if (selected === 'key' || state.hasKey) {
+      if (selected === 'key') {
         state.chestOpen = true;
         giveItem('oil');
         advanceStage(2);
-        narrate(NARRATION.chestOpen);
+        narrate(NARRATION.useKeyOnChest);
         sound.chestOpen();
+      } else if (selected) {
+        narrate(NARRATION.wrongItem);
+      } else if (state.hasKey) {
+        narrate(NARRATION.selectKeyFirst);
       } else {
         narrate(NARRATION.needKeyFirst);
       }
@@ -109,25 +130,29 @@ function useHotspot(id) {
         narrate(NARRATION.alreadyLit);
         return;
       }
-      if (selected === 'oil' || (state.hasOil && !state.lampFuelled)) {
+      if (state.lampFuelled) {
+        // Fuelled: strike the light with the built-in striker.
+        state.lampLit = true;
+        state.won = true;
+        advanceStage(4);
+        narrate(NARRATION.lanternLit);
+        sound.strike();
+        sound.lampLit();
+        sound.win();
+        return;
+      }
+      if (selected === 'oil') {
         state.lampFuelled = true;
         advanceStage(3);
-        narrate(NARRATION.lanternFuelled);
+        narrate(NARRATION.useOilOnLantern);
         sound.pour();
-        return;
+      } else if (selected) {
+        narrate(NARRATION.wrongItem);
+      } else if (state.hasOil) {
+        narrate(NARRATION.selectOilFirst);
+      } else {
+        narrate(NARRATION.needOilFirst);
       }
-      if (!state.lampFuelled) {
-        narrate(state.hasOil ? NARRATION.lanternDry : NARRATION.needOilFirst);
-        return;
-      }
-      // Fuelled: strike the light.
-      state.lampLit = true;
-      state.won = true;
-      advanceStage(4);
-      narrate(NARRATION.lanternLit);
-      sound.strike();
-      sound.lampLit();
-      sound.win();
       return;
     }
     case 'fireplace': {
@@ -150,7 +175,8 @@ function useHotspot(id) {
 
 function walkTo(x, y, pendingUse) {
   const cy = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, y));
-  wren.target = { x: Math.max(40, Math.min(CANVAS_W - 40, x)), y: cy };
+  const dest = clampToGround(Math.max(40, Math.min(CANVAS_W - 40, x)), cy);
+  wren.target = dest;
   wren.pendingUse = pendingUse || null;
 }
 
@@ -167,7 +193,8 @@ function handleEvent(event) {
     return;
   }
   if (state.won) {
-    if (event.type === 'restart' || event.type === 'walk' || event.type === 'hotspot') restart();
+    // Any click or key after winning starts a fresh game.
+    restart();
     return;
   }
   if (event.type === 'escape') {
@@ -185,11 +212,14 @@ function handleEvent(event) {
     return;
   }
   if (state.dialogue) {
-    // Any click or key while dialogue is open closes it first.
-    if (event.type === 'walk' || event.type === 'hotspot' || event.type === 'slot' || event.type === 'use-nearest') {
-      state.dialogue = null;
-    }
-    return;
+    // A click while dialogue is open dismisses it — and, unless the click
+    // landed on the dialogue box itself, the same click then acts.
+    const dismissOnly = event.type === 'walk'
+      && event.x >= DIALOGUE_BOX.x && event.x <= DIALOGUE_BOX.x + DIALOGUE_BOX.w
+      && event.y >= DIALOGUE_BOX.y && event.y <= DIALOGUE_BOX.y + DIALOGUE_BOX.h;
+    state.dialogue = null;
+    if (dismissOnly || event.type === 'mute') return;
+    // Fall through: the click walks or acts as usual.
   }
   if (event.type === 'slot') {
     const itemId = state.inventory[event.slot] || null;
@@ -230,6 +260,12 @@ function restart() {
 
 // ---- movement ------------------------------------------------------------
 
+// Wren never walks through the cottage wall: her feet stay in front of it.
+function clampToGround(x, y) {
+  if (x > 60 && x < 448 && y < 664) y = 664;
+  return { x, y };
+}
+
 function update(dt) {
   // Keyboard walking: arrows/WASD move Wren directly.
   const k = input.keys;
@@ -243,11 +279,17 @@ function update(dt) {
     wren.target = null;
     wren.pendingUse = null;
     const len = Math.hypot(kx, ky);
-    wren.x = Math.max(40, Math.min(CANVAS_W - 40, wren.x + (kx / len) * WALK_SPEED * dt));
-    wren.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, wren.y + (ky / len) * WALK_SPEED * dt));
+    const next = clampToGround(
+      Math.max(40, Math.min(CANVAS_W - 40, wren.x + (kx / len) * WALK_SPEED * dt)),
+      Math.max(WALK_TOP, Math.min(WALK_BOTTOM, wren.y + (ky / len) * WALK_SPEED * dt)),
+    );
+    wren.x = next.x;
+    wren.y = next.y;
     wren.facing = kx !== 0 ? Math.sign(kx) : wren.facing;
     wren.walking = true;
+    const before = Math.floor(wren.phase * 10);
     wren.phase += dt;
+    if (Math.floor(wren.phase * 10) !== before) sound.step();
     return;
   }
   if (!wren.target) {
@@ -259,8 +301,9 @@ function update(dt) {
   const dist = Math.hypot(dx, dy);
   const step = WALK_SPEED * dt;
   if (dist <= step) {
-    wren.x = wren.target.x;
-    wren.y = wren.target.y;
+    const at = clampToGround(wren.target.x, wren.target.y);
+    wren.x = at.x;
+    wren.y = at.y;
     wren.target = null;
     wren.walking = false;
     if (wren.pendingUse) {
@@ -272,6 +315,9 @@ function update(dt) {
   }
   wren.x += (dx / dist) * step;
   wren.y += (dy / dist) * step;
+  const clamped = clampToGround(wren.x, wren.y);
+  wren.x = clamped.x;
+  wren.y = clamped.y;
   wren.facing = dx !== 0 ? Math.sign(dx) : wren.facing;
   wren.walking = true;
   wren.phase += dt;
@@ -283,7 +329,7 @@ function update(dt) {
 // screenshots are reproducible. Live play passes no ?shot at all.
 function applyShot() {
   const shot = params.get('shot');
-  if (!shot) return;
+  if (!shot || !(shot in SHOTS)) return;
   staged = true;
   showLabels = true;
   time = 2.0;
