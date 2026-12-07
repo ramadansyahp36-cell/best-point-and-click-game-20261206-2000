@@ -14,8 +14,12 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 // Start from an empty output directory, so a reused one cannot carry stale
-// files from an earlier run into this entry.
-rmSync(out, { recursive: true, force: true });
+// files from an earlier run into this entry. Only the entries inside it are
+// removed: /output itself is a mount point in the grader and cannot be
+// removed, renamed or chmodded by this program.
+if (existsSync(out)) {
+  for (const e of readdirSync(out)) rmSync(join(out, e), { recursive: true, force: true });
+}
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
